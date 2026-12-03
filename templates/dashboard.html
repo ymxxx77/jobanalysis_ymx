@@ -1,0 +1,155 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>计算机岗位招聘数据可视化</title>
+<script src="{% static 'js/echarts.min.js' %}"></script>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:#0b1220; color:#e2e8f0; font-family:"Microsoft YaHei",system-ui,sans-serif; padding:20px; }
+  h1 { font-size:22px; font-weight:600; }
+  .sub { color:#64748b; font-size:13px; margin:6px 0 18px; }
+  .cards { display:grid; grid-template-columns:repeat(5,1fr); gap:12px; margin-bottom:14px; }
+  .card { background:#151e2f; border:1px solid #1e293b; border-radius:10px; padding:14px 16px; }
+  .card .label { font-size:12px; color:#64748b; }
+  .card .value { font-size:24px; font-weight:700; color:#38bdf8; margin-top:6px; }
+  .card .value small { font-size:13px; color:#94a3b8; font-weight:400; }
+  .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
+  .panel { background:#151e2f; border:1px solid #1e293b; border-radius:10px; padding:8px; }
+  .chart { width:100%; height:300px; }
+  @media (max-width:1100px){ .grid{grid-template-columns:repeat(2,1fr)} .cards{grid-template-columns:repeat(3,1fr)} }
+</style>
+</head>
+<body>
+  <h1>计算机岗位招聘数据可视化</h1>
+  <div class="sub">数据来源：智联招聘 · Django + ECharts</div>
+
+  <div class="cards">
+    <div class="card"><div class="label">岗位总数</div><div class="value" id="m-total">-</div></div>
+    <div class="card"><div class="label">覆盖公司</div><div class="value" id="m-comp">-</div></div>
+    <div class="card"><div class="label">覆盖城市</div><div class="value" id="m-city">-</div></div>
+    <div class="card"><div class="label">平均月薪</div><div class="value" id="m-avg">-</div></div>
+    <div class="card"><div class="label">中位月薪</div><div class="value" id="m-med">-</div></div>
+  </div>
+
+  <div class="grid">
+    <div class="panel"><div class="chart" id="c-city"></div></div>
+    <div class="panel"><div class="chart" id="c-salary"></div></div>
+    <div class="panel"><div class="chart" id="c-edu"></div></div>
+    <div class="panel"><div class="chart" id="c-exp"></div></div>
+    <div class="panel"><div class="chart" id="c-skill"></div></div>
+    <div class="panel"><div class="chart" id="c-comp"></div></div>
+  </div>
+
+<script>
+const AXIS = { axisLine:{lineStyle:{color:'#334155'}}, axisLabel:{color:'#94a3b8',fontSize:11}, splitLine:{lineStyle:{color:'#1e293b'}} };
+const T = (text) => ({ text, left:'center', top:8, textStyle:{color:'#e2e8f0',fontSize:13,fontWeight:500} });
+const store = {};
+
+function draw(id, option) {
+  const c = echarts.init(document.getElementById(id));
+  c.setOption(option);
+  store[id] = c;
+}
+function getJSON(url) { return fetch(url).then(r => r.json()); }
+
+Promise.all([
+  getJSON('/api/summary/'),
+  getJSON('/api/city/'),
+  getJSON('/api/salary/'),
+  getJSON('/api/education/'),
+  getJSON('/api/experience/'),
+  getJSON('/api/skills/?n=15'),
+  getJSON('/api/company/'),
+]).then(([s, city, salary, edu, exp, skill, comp]) => {
+
+  document.getElementById('m-total').textContent = s.total;
+  document.getElementById('m-comp').textContent = s.companies;
+  document.getElementById('m-city').textContent = s.cities;
+  document.getElementById('m-avg').innerHTML = s.avg_salary + '<small> K</small>';
+  document.getElementById('m-med').innerHTML = s.median_salary + '<small> K</small>';
+
+  draw('c-city', {
+    title: T('城市岗位数量 TOP10'),
+    tooltip: { trigger:'axis' },
+    grid: { left:50, right:20, top:50, bottom:40 },
+    xAxis: { type:'category', data: city.labels, ...AXIS },
+    yAxis: { type:'value', ...AXIS },
+    series: [{ type:'bar', data: city.values, barWidth:'55%',
+      itemStyle: { color: new echarts.graphic.LinearGradient(0,0,0,1,[
+        {offset:0,color:'#38bdf8'},{offset:1,color:'#1d4ed8'}]) },
+      label: { show:true, position:'top', color:'#94a3b8', fontSize:10 } }]
+  });
+
+  draw('c-salary', {
+    title: T('薪资区间分布'),
+    tooltip: { trigger:'axis' },
+    grid: { left:50, right:20, top:50, bottom:50 },
+    xAxis: { type:'category', data: salary.labels, ...AXIS,
+      axisLabel:{ color:'#94a3b8', fontSize:10, rotate:30 } },
+    yAxis: { type:'value', ...AXIS },
+    series: [{ type:'bar', data: salary.values, barWidth:'55%',
+      itemStyle:{ color:'#22d3ee', borderRadius:[4,4,0,0] } }]
+  });
+
+  draw('c-edu', {
+    title: T('学历要求占比'),
+    tooltip: { trigger:'item' },
+    legend: { bottom:0, textStyle:{color:'#94a3b8',fontSize:11}, itemWidth:10, itemHeight:10 },
+    series: [{ type:'pie', radius:['42%','64%'], center:['50%','48%'],
+      data: edu.labels.map((n,i) => ({ name:n, value:edu.values[i] })),
+      label:{ color:'#cbd5e1', fontSize:11, formatter:'{b} {d}%' },
+      itemStyle:{ borderColor:'#151e2f', borderWidth:2 } }]
+  });
+
+  draw('c-exp', {
+    title: T('经验要求 与 平均薪资'),
+    tooltip: { trigger:'axis' },
+    legend: { top:28, textStyle:{color:'#94a3b8',fontSize:11}, itemWidth:10, itemHeight:10 },
+    grid: { left:50, right:55, top:70, bottom:35 },
+    xAxis: { type:'category', data: exp.labels, ...AXIS },
+    yAxis: [
+      { type:'value', name:'岗位数', ...AXIS, nameTextStyle:{color:'#94a3b8'} },
+      { type:'value', name:'均薪K', ...AXIS, nameTextStyle:{color:'#94a3b8'} }
+    ],
+    series: [
+      { name:'岗位数', type:'bar', data: exp.counts, barWidth:'45%',
+        itemStyle:{ color:'#3b82f6', borderRadius:[4,4,0,0] } },
+      { name:'平均薪资', type:'line', yAxisIndex:1, data: exp.avg_salary,
+        smooth:true, itemStyle:{color:'#f59e0b'}, lineStyle:{width:2} }
+    ]
+  });
+
+  draw('c-skill', {
+    title: T('技能需求 TOP15'),
+    tooltip: { trigger:'axis', axisPointer:{type:'shadow'} },
+    grid: { left:100, right:30, top:50, bottom:20 },
+    xAxis: { type:'value', ...AXIS },
+    yAxis: { type:'category', data: skill.labels.slice().reverse(), ...AXIS },
+    series: [{ type:'bar', data: skill.values.slice().reverse(), barWidth:'60%',
+      itemStyle:{ color:'#8b5cf6', borderRadius:[0,4,4,0] } }]
+  });
+
+  draw('c-comp', {
+    title: T('公司性质 与 平均薪资'),
+    tooltip: { trigger:'axis' },
+    grid: { left:50, right:30, top:50, bottom:40 },
+    xAxis: { type:'category', data: comp.labels, ...AXIS,
+      axisLabel:{ color:'#94a3b8', fontSize:10 } },
+    yAxis: { type:'value', ...AXIS },
+    series: [{ type:'bar', data: comp.avg_salary, barWidth:'50%',
+      itemStyle:{ color:'#10b981', borderRadius:[4,4,0,0] },
+      label:{ show:true, position:'top', color:'#94a3b8', fontSize:10, formatter:'{c}K' } }]
+  });
+
+}).catch(e => {
+  console.error(e);
+  document.body.insertAdjacentHTML('afterbegin',
+    '<p style="color:#f87171">数据加载失败：' + e + '</p>');
+});
+
+window.addEventListener('resize', () => Object.values(store).forEach(c => c.resize()));
+</script>
+</body>
+</html>
