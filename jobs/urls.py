@@ -10,4 +10,5 @@ urlpatterns = [
     path("experience/", views.experience),
     path("skills/", views.skills),
     path("company/", views.company),
+    path("ai/", views.ai_query),
 ]

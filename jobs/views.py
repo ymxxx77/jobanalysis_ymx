@@ -1,8 +1,9 @@
-from django.shortcuts import render
-from django.db.models import Avg, Count
+from django.db.models import Avg, Count, Q
 from django.http import JsonResponse
+from django.shortcuts import render
 
 from .models import Job
+from .services.ai import parse_condition
 
 
 def summary(request):
@@ -111,3 +112,51 @@ def company(request):
 
 def dashboard(request):
     return render(request, "dashboard.html")
+
+def ai_page(request):
+    return render(request, "ai.html")
+
+
+def ai_query(request):
+    text = (request.GET.get("q") or "").strip()
+    if not text:
+        return JsonResponse({"error": "请输入一句话"}, status=400)
+
+    try:
+        cond = parse_condition(text)
+    except Exception as e:
+        return JsonResponse({"error": f"解析失败：{e}"}, status=500)
+
+    qs = Job.objects.all()
+    city = cond.get("city")
+    keyword = cond.get("keyword")
+    education = cond.get("education")
+    experience = cond.get("experience")
+    min_salary = cond.get("min_salary")
+
+    if city:
+        qs = qs.filter(city__contains=city)
+    if keyword:
+        qs = qs.filter(Q(job_name__icontains=keyword) |
+                       Q(skills__icontains=keyword))
+    if education:
+        qs = qs.filter(education__contains=education)
+    if experience:
+        qs = qs.filter(experience=experience)
+    if isinstance(min_salary, (int, float)):
+        qs = qs.filter(salary_avg__gte=min_salary)
+
+    total = qs.count()
+    avg = qs.exclude(salary_avg__isnull=True).aggregate(v=Avg("salary_avg"))["v"]
+
+    items = list(qs.order_by("-salary_avg")[:10].values(
+        "job_name", "company", "city", "salary_raw",
+        "education", "experience", "job_url",
+    ))
+
+    return JsonResponse({
+        "condition": cond,
+        "total": total,
+        "avg_salary": round(avg, 1) if avg else None,
+        "items": items,
+    })

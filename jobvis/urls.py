@@ -7,4 +7,5 @@ urlpatterns = [
     path("", views.dashboard),          # 首页 = 大屏
     path("admin/", admin.site.urls),
     path("api/", include("jobs.urls")),
+    path("ai/", views.ai_page),
 ]

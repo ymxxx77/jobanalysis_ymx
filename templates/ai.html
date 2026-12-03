@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>AI 岗位查询</title>
+<style>
+body{background:#0b1220;color:#e2e8f0;font-family:"Microsoft YaHei",sans-serif;padding:30px;max-width:1000px;margin:0 auto}
+h1{font-size:20px;margin-bottom:6px}
+.sub{color:#64748b;font-size:13px;margin-bottom:20px}
+.box{display:flex;gap:10px;margin-bottom:12px}
+input{flex:1;background:#151e2f;border:1px solid #1e293b;color:#e2e8f0;padding:12px 14px;border-radius:8px;font-size:14px;outline:none}
+input:focus{border-color:#38bdf8}
+button{background:#2563eb;border:none;color:#fff;padding:12px 22px;border-radius:8px;cursor:pointer;font-size:14px}
+button:hover{background:#1d4ed8}
+button:disabled{background:#334155;cursor:not-allowed}
+.tip{color:#64748b;font-size:12px;margin-bottom:16px}
+.cond{background:#0f172a;border:1px dashed #334155;border-radius:8px;padding:10px 14px;font-size:13px;color:#94a3b8;margin-bottom:14px;display:none}
+.stat{font-size:15px;margin-bottom:14px}
+.stat b{color:#38bdf8;font-size:20px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:#64748b;font-weight:500;padding:8px;border-bottom:1px solid #1e293b}
+td{padding:8px;border-bottom:1px solid #141c2b;color:#cbd5e1}
+td a{color:#38bdf8;text-decoration:none}
+.err{color:#f87171}
+</style>
+</head>
+<body>
+<h1>AI 岗位查询</h1>
+<div class="sub">用一句话描述你要找的岗位，AI 自动解析条件并检索数据库</div>
+
+<div class="box">
+  <input id="q" placeholder="例如：北京 20K 以上的 Python 岗位">
+  <button id="btn" onclick="ask()">查询</button>
+</div>
+<div class="tip">试试：上海硕士学历的算法工程师 ／ 3-5年经验的 Java 开发 ／ 深圳 25K 以上</div>
+
+<div class="cond" id="cond"></div>
+<div class="stat" id="stat"></div>
+<div id="list"></div>
+
+<script>
+async function ask() {
+  const q = document.getElementById('q').value.trim();
+  if (!q) return;
+  const btn = document.getElementById('btn');
+  btn.disabled = true; btn.textContent = '解析中…';
+  document.getElementById('cond').style.display = 'none';
+  document.getElementById('stat').innerHTML = '';
+  document.getElementById('list').innerHTML = '';
+  try {
+    const r = await fetch('/api/ai/?q=' + encodeURIComponent(q));
+    const d = await r.json();
+    if (d.error) throw new Error(d.error);
+
+    const c = d.condition, parts = [];
+    [['city','城市'],['keyword','关键词'],['min_salary','最低月薪K'],
+     ['education','学历'],['experience','经验']].forEach(function (p) {
+      const k = p[0], label = p[1];
+      if (c[k] !== null && c[k] !== undefined && c[k] !== '') {
+        parts.push(label + '：' + c[k]);
+      }
+    });
+    const box = document.getElementById('cond');
+    box.style.display = 'block';
+    box.textContent = 'AI 解析出的条件 → ' + (parts.join('，') || '（无明确条件）');
+
+    document.getElementById('stat').innerHTML = '匹配到 <b>' + d.total + '</b> 个岗位' +
+      (d.avg_salary ? '，平均月薪 <b>' + d.avg_salary + '</b> K' : '');
+
+    if (!d.items.length) {
+      document.getElementById('list').innerHTML = '<p style="color:#64748b">没有符合条件的岗位</p>';
+      return;
+    }
+    let html = '<table><tr><th>岗位</th><th>公司</th><th>城市</th><th>薪资</th><th>学历</th><th>经验</th></tr>';
+    d.items.forEach(function (it) {
+      const name = it.job_url
+        ? '<a href="' + it.job_url + '" target="_blank">' + it.job_name + '</a>'
+        : it.job_name;
+      html += '<tr><td>' + name + '</td><td>' + it.company + '</td><td>' + it.city +
+              '</td><td>' + it.salary_raw + '</td><td>' + it.education +
+              '</td><td>' + it.experience + '</td></tr>';
+    });
+    document.getElementById('list').innerHTML = html + '</table>';
+  } catch (e) {
+    document.getElementById('list').innerHTML = '<p class="err">出错：' + e.message + '</p>';
+  } finally {
+    btn.disabled = false; btn.textContent = '查询';
+  }
+}
+document.getElementById('q').addEventListener('keydown', function (e) {
+  if (e.key === 'Enter') ask();
+});
+</script>
+</body>
+</html>
